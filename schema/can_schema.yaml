@@ -1,0 +1,347 @@
+# CAN schema for a semi-humanoid robot (mobile differential-drive base +
+# torso yaw + 2x arm (shoulder/elbow) + head pan/tilt + battery + IMU).
+#
+# Single source of truth for: synthetic generator (encode) and runtime
+# decoder (decode). schema_version is recorded in all model/threshold
+# artifacts so they stay tied to a specific signal layout.
+
+schema_version: "1.0.0"
+
+bus:
+  protocol: CAN2.0B
+  baud: 500000
+  frame_bytes: 8
+
+modes:
+  0: BOOT
+  1: IDLE
+  2: MANUAL_DRIVE
+  3: AUTONOMOUS_NAV
+  4: MANIPULATION
+  5: CHARGING
+  6: FAULT
+  7: ESTOP
+
+# "group" ties related signals together for residual/consistency features
+# (e.g. commanded vs actual, left vs right, position/velocity/torque triads).
+messages:
+  - id: 0x100
+    name: SYS_HEARTBEAT
+    rate_hz: 10
+    signals:
+      - {name: robot_mode,        start_byte: 0, length: 1, signed: false, scale: 1,    offset: 0, unit: "enum",     min: 0,     max: 7}
+      - {name: status_flags,      start_byte: 1, length: 1, signed: false, scale: 1,    offset: 0, unit: "bitfield", min: 0,     max: 255}
+      - {name: uptime_s,          start_byte: 2, length: 2, signed: false, scale: 1,    offset: 0, unit: "s",        min: 0,     max: 65535}
+      - {name: heartbeat_counter, start_byte: 4, length: 1, signed: false, scale: 1,    offset: 0, unit: "count",    min: 0,     max: 255}
+
+  - id: 0x110
+    name: BASE_LEFT_WHEEL
+    rate_hz: 50
+    group: base_left
+    signals:
+      - {name: base_left_current,       start_byte: 0, length: 2, signed: true,  scale: 1,    offset: 0, unit: "mA",     min: -20000, max: 20000}
+      - {name: base_left_rpm,           start_byte: 2, length: 2, signed: true,  scale: 1,    offset: 0, unit: "rpm",    min: -3000,  max: 3000}
+      - {name: base_left_temp,          start_byte: 4, length: 1, signed: false, scale: 1,    offset: 0, unit: "C",      min: 0,      max: 150}
+      - {name: base_left_encoder_delta, start_byte: 5, length: 2, signed: true,  scale: 1,    offset: 0, unit: "counts", min: -2000,  max: 2000}
+
+  - id: 0x111
+    name: BASE_RIGHT_WHEEL
+    rate_hz: 50
+    group: base_right
+    signals:
+      - {name: base_right_current,       start_byte: 0, length: 2, signed: true,  scale: 1,    offset: 0, unit: "mA",     min: -20000, max: 20000}
+      - {name: base_right_rpm,           start_byte: 2, length: 2, signed: true,  scale: 1,    offset: 0, unit: "rpm",    min: -3000,  max: 3000}
+      - {name: base_right_temp,          start_byte: 4, length: 1, signed: false, scale: 1,    offset: 0, unit: "C",      min: 0,      max: 150}
+      - {name: base_right_encoder_delta, start_byte: 5, length: 2, signed: true,  scale: 1,    offset: 0, unit: "counts", min: -2000,  max: 2000}
+
+  - id: 0x120
+    name: TORSO_YAW
+    rate_hz: 50
+    group: torso_yaw
+    signals:
+      - {name: torso_yaw_pos,    start_byte: 0, length: 2, signed: true,  scale: 0.01, offset: 0, unit: "deg",  min: -90,  max: 90}
+      - {name: torso_yaw_vel,    start_byte: 2, length: 2, signed: true,  scale: 0.1,  offset: 0, unit: "deg/s", min: -60, max: 60}
+      - {name: torso_yaw_torque, start_byte: 4, length: 2, signed: true,  scale: 0.01, offset: 0, unit: "Nm",   min: -30,  max: 30}
+      - {name: torso_yaw_temp,   start_byte: 6, length: 1, signed: false, scale: 1,    offset: 0, unit: "C",    min: 0,    max: 100}
+
+  # --- Arms: 6-DOF each (shoulder pitch/roll/yaw, elbow, wrist pitch/yaw).
+  # Every joint reports two CAN frames: *_STATE (pos/vel/torque from the
+  # joint controller) and *_MOTOR (motor_current/temp from the motor driver).
+  - id: 0x130
+    name: ARM_L_SHOULDER_PITCH_STATE
+    rate_hz: 50
+    group: arm_l_shoulder_pitch
+    signals:
+      - {name: arm_l_shoulder_pitch_pos,    start_byte: 0, length: 2, signed: true,  scale: 0.01, offset: 0, unit: "deg",   min: -90,  max: 180}
+      - {name: arm_l_shoulder_pitch_vel,    start_byte: 2, length: 2, signed: true,  scale: 0.1,  offset: 0, unit: "deg/s", min: -180, max: 180}
+      - {name: arm_l_shoulder_pitch_torque, start_byte: 4, length: 2, signed: true,  scale: 0.01, offset: 0, unit: "Nm",    min: -40,  max: 40}
+
+  - id: 0x131
+    name: ARM_L_SHOULDER_PITCH_MOTOR
+    rate_hz: 50
+    group: arm_l_shoulder_pitch
+    signals:
+      - {name: arm_l_shoulder_pitch_motor_current, start_byte: 0, length: 2, signed: true,  scale: 1, offset: 0, unit: "mA", min: -15000, max: 15000}
+      - {name: arm_l_shoulder_pitch_temp,          start_byte: 2, length: 1, signed: false, scale: 1, offset: 0, unit: "C",  min: 0,      max: 110}
+
+  - id: 0x132
+    name: ARM_L_SHOULDER_ROLL_STATE
+    rate_hz: 50
+    group: arm_l_shoulder_roll
+    signals:
+      - {name: arm_l_shoulder_roll_pos,    start_byte: 0, length: 2, signed: true,  scale: 0.01, offset: 0, unit: "deg",   min: -90,  max: 90}
+      - {name: arm_l_shoulder_roll_vel,    start_byte: 2, length: 2, signed: true,  scale: 0.1,  offset: 0, unit: "deg/s", min: -150, max: 150}
+      - {name: arm_l_shoulder_roll_torque, start_byte: 4, length: 2, signed: true,  scale: 0.01, offset: 0, unit: "Nm",    min: -35,  max: 35}
+
+  - id: 0x133
+    name: ARM_L_SHOULDER_ROLL_MOTOR
+    rate_hz: 50
+    group: arm_l_shoulder_roll
+    signals:
+      - {name: arm_l_shoulder_roll_motor_current, start_byte: 0, length: 2, signed: true,  scale: 1, offset: 0, unit: "mA", min: -13000, max: 13000}
+      - {name: arm_l_shoulder_roll_temp,          start_byte: 2, length: 1, signed: false, scale: 1, offset: 0, unit: "C",  min: 0,      max: 110}
+
+  - id: 0x134
+    name: ARM_L_SHOULDER_YAW_STATE
+    rate_hz: 50
+    group: arm_l_shoulder_yaw
+    signals:
+      - {name: arm_l_shoulder_yaw_pos,    start_byte: 0, length: 2, signed: true,  scale: 0.01, offset: 0, unit: "deg",   min: -90,  max: 90}
+      - {name: arm_l_shoulder_yaw_vel,    start_byte: 2, length: 2, signed: true,  scale: 0.1,  offset: 0, unit: "deg/s", min: -150, max: 150}
+      - {name: arm_l_shoulder_yaw_torque, start_byte: 4, length: 2, signed: true,  scale: 0.01, offset: 0, unit: "Nm",    min: -25,  max: 25}
+
+  - id: 0x135
+    name: ARM_L_SHOULDER_YAW_MOTOR
+    rate_hz: 50
+    group: arm_l_shoulder_yaw
+    signals:
+      - {name: arm_l_shoulder_yaw_motor_current, start_byte: 0, length: 2, signed: true,  scale: 1, offset: 0, unit: "mA", min: -10000, max: 10000}
+      - {name: arm_l_shoulder_yaw_temp,          start_byte: 2, length: 1, signed: false, scale: 1, offset: 0, unit: "C",  min: 0,      max: 105}
+
+  - id: 0x136
+    name: ARM_L_ELBOW_STATE
+    rate_hz: 50
+    group: arm_l_elbow
+    signals:
+      - {name: arm_l_elbow_pos,    start_byte: 0, length: 2, signed: true,  scale: 0.01, offset: 0, unit: "deg",   min: -150, max: 0}
+      - {name: arm_l_elbow_vel,    start_byte: 2, length: 2, signed: true,  scale: 0.1,  offset: 0, unit: "deg/s", min: -180, max: 180}
+      - {name: arm_l_elbow_torque, start_byte: 4, length: 2, signed: true,  scale: 0.01, offset: 0, unit: "Nm",    min: -30,  max: 30}
+
+  - id: 0x137
+    name: ARM_L_ELBOW_MOTOR
+    rate_hz: 50
+    group: arm_l_elbow
+    signals:
+      - {name: arm_l_elbow_motor_current, start_byte: 0, length: 2, signed: true,  scale: 1, offset: 0, unit: "mA", min: -12000, max: 12000}
+      - {name: arm_l_elbow_temp,          start_byte: 2, length: 1, signed: false, scale: 1, offset: 0, unit: "C",  min: 0,      max: 110}
+
+  - id: 0x138
+    name: ARM_L_WRIST_PITCH_STATE
+    rate_hz: 50
+    group: arm_l_wrist_pitch
+    signals:
+      - {name: arm_l_wrist_pitch_pos,    start_byte: 0, length: 2, signed: true,  scale: 0.01, offset: 0, unit: "deg",   min: -90,  max: 90}
+      - {name: arm_l_wrist_pitch_vel,    start_byte: 2, length: 2, signed: true,  scale: 0.1,  offset: 0, unit: "deg/s", min: -200, max: 200}
+      - {name: arm_l_wrist_pitch_torque, start_byte: 4, length: 2, signed: true,  scale: 0.01, offset: 0, unit: "Nm",    min: -10,  max: 10}
+
+  - id: 0x139
+    name: ARM_L_WRIST_PITCH_MOTOR
+    rate_hz: 50
+    group: arm_l_wrist_pitch
+    signals:
+      - {name: arm_l_wrist_pitch_motor_current, start_byte: 0, length: 2, signed: true,  scale: 1, offset: 0, unit: "mA", min: -6000, max: 6000}
+      - {name: arm_l_wrist_pitch_temp,          start_byte: 2, length: 1, signed: false, scale: 1, offset: 0, unit: "C",  min: 0,     max: 95}
+
+  - id: 0x13A
+    name: ARM_L_WRIST_YAW_STATE
+    rate_hz: 50
+    group: arm_l_wrist_yaw
+    signals:
+      - {name: arm_l_wrist_yaw_pos,    start_byte: 0, length: 2, signed: true,  scale: 0.01, offset: 0, unit: "deg",   min: -90,  max: 90}
+      - {name: arm_l_wrist_yaw_vel,    start_byte: 2, length: 2, signed: true,  scale: 0.1,  offset: 0, unit: "deg/s", min: -200, max: 200}
+      - {name: arm_l_wrist_yaw_torque, start_byte: 4, length: 2, signed: true,  scale: 0.01, offset: 0, unit: "Nm",    min: -8,   max: 8}
+
+  - id: 0x13B
+    name: ARM_L_WRIST_YAW_MOTOR
+    rate_hz: 50
+    group: arm_l_wrist_yaw
+    signals:
+      - {name: arm_l_wrist_yaw_motor_current, start_byte: 0, length: 2, signed: true,  scale: 1, offset: 0, unit: "mA", min: -5000, max: 5000}
+      - {name: arm_l_wrist_yaw_temp,          start_byte: 2, length: 1, signed: false, scale: 1, offset: 0, unit: "C",  min: 0,     max: 95}
+
+  - id: 0x140
+    name: ARM_R_SHOULDER_PITCH_STATE
+    rate_hz: 50
+    group: arm_r_shoulder_pitch
+    signals:
+      - {name: arm_r_shoulder_pitch_pos,    start_byte: 0, length: 2, signed: true,  scale: 0.01, offset: 0, unit: "deg",   min: -90,  max: 180}
+      - {name: arm_r_shoulder_pitch_vel,    start_byte: 2, length: 2, signed: true,  scale: 0.1,  offset: 0, unit: "deg/s", min: -180, max: 180}
+      - {name: arm_r_shoulder_pitch_torque, start_byte: 4, length: 2, signed: true,  scale: 0.01, offset: 0, unit: "Nm",    min: -40,  max: 40}
+
+  - id: 0x141
+    name: ARM_R_SHOULDER_PITCH_MOTOR
+    rate_hz: 50
+    group: arm_r_shoulder_pitch
+    signals:
+      - {name: arm_r_shoulder_pitch_motor_current, start_byte: 0, length: 2, signed: true,  scale: 1, offset: 0, unit: "mA", min: -15000, max: 15000}
+      - {name: arm_r_shoulder_pitch_temp,          start_byte: 2, length: 1, signed: false, scale: 1, offset: 0, unit: "C",  min: 0,      max: 110}
+
+  - id: 0x142
+    name: ARM_R_SHOULDER_ROLL_STATE
+    rate_hz: 50
+    group: arm_r_shoulder_roll
+    signals:
+      - {name: arm_r_shoulder_roll_pos,    start_byte: 0, length: 2, signed: true,  scale: 0.01, offset: 0, unit: "deg",   min: -90,  max: 90}
+      - {name: arm_r_shoulder_roll_vel,    start_byte: 2, length: 2, signed: true,  scale: 0.1,  offset: 0, unit: "deg/s", min: -150, max: 150}
+      - {name: arm_r_shoulder_roll_torque, start_byte: 4, length: 2, signed: true,  scale: 0.01, offset: 0, unit: "Nm",    min: -35,  max: 35}
+
+  - id: 0x143
+    name: ARM_R_SHOULDER_ROLL_MOTOR
+    rate_hz: 50
+    group: arm_r_shoulder_roll
+    signals:
+      - {name: arm_r_shoulder_roll_motor_current, start_byte: 0, length: 2, signed: true,  scale: 1, offset: 0, unit: "mA", min: -13000, max: 13000}
+      - {name: arm_r_shoulder_roll_temp,          start_byte: 2, length: 1, signed: false, scale: 1, offset: 0, unit: "C",  min: 0,      max: 110}
+
+  - id: 0x144
+    name: ARM_R_SHOULDER_YAW_STATE
+    rate_hz: 50
+    group: arm_r_shoulder_yaw
+    signals:
+      - {name: arm_r_shoulder_yaw_pos,    start_byte: 0, length: 2, signed: true,  scale: 0.01, offset: 0, unit: "deg",   min: -90,  max: 90}
+      - {name: arm_r_shoulder_yaw_vel,    start_byte: 2, length: 2, signed: true,  scale: 0.1,  offset: 0, unit: "deg/s", min: -150, max: 150}
+      - {name: arm_r_shoulder_yaw_torque, start_byte: 4, length: 2, signed: true,  scale: 0.01, offset: 0, unit: "Nm",    min: -25,  max: 25}
+
+  - id: 0x145
+    name: ARM_R_SHOULDER_YAW_MOTOR
+    rate_hz: 50
+    group: arm_r_shoulder_yaw
+    signals:
+      - {name: arm_r_shoulder_yaw_motor_current, start_byte: 0, length: 2, signed: true,  scale: 1, offset: 0, unit: "mA", min: -10000, max: 10000}
+      - {name: arm_r_shoulder_yaw_temp,          start_byte: 2, length: 1, signed: false, scale: 1, offset: 0, unit: "C",  min: 0,      max: 105}
+
+  - id: 0x146
+    name: ARM_R_ELBOW_STATE
+    rate_hz: 50
+    group: arm_r_elbow
+    signals:
+      - {name: arm_r_elbow_pos,    start_byte: 0, length: 2, signed: true,  scale: 0.01, offset: 0, unit: "deg",   min: -150, max: 0}
+      - {name: arm_r_elbow_vel,    start_byte: 2, length: 2, signed: true,  scale: 0.1,  offset: 0, unit: "deg/s", min: -180, max: 180}
+      - {name: arm_r_elbow_torque, start_byte: 4, length: 2, signed: true,  scale: 0.01, offset: 0, unit: "Nm",    min: -30,  max: 30}
+
+  - id: 0x147
+    name: ARM_R_ELBOW_MOTOR
+    rate_hz: 50
+    group: arm_r_elbow
+    signals:
+      - {name: arm_r_elbow_motor_current, start_byte: 0, length: 2, signed: true,  scale: 1, offset: 0, unit: "mA", min: -12000, max: 12000}
+      - {name: arm_r_elbow_temp,          start_byte: 2, length: 1, signed: false, scale: 1, offset: 0, unit: "C",  min: 0,      max: 110}
+
+  - id: 0x148
+    name: ARM_R_WRIST_PITCH_STATE
+    rate_hz: 50
+    group: arm_r_wrist_pitch
+    signals:
+      - {name: arm_r_wrist_pitch_pos,    start_byte: 0, length: 2, signed: true,  scale: 0.01, offset: 0, unit: "deg",   min: -90,  max: 90}
+      - {name: arm_r_wrist_pitch_vel,    start_byte: 2, length: 2, signed: true,  scale: 0.1,  offset: 0, unit: "deg/s", min: -200, max: 200}
+      - {name: arm_r_wrist_pitch_torque, start_byte: 4, length: 2, signed: true,  scale: 0.01, offset: 0, unit: "Nm",    min: -10,  max: 10}
+
+  - id: 0x149
+    name: ARM_R_WRIST_PITCH_MOTOR
+    rate_hz: 50
+    group: arm_r_wrist_pitch
+    signals:
+      - {name: arm_r_wrist_pitch_motor_current, start_byte: 0, length: 2, signed: true,  scale: 1, offset: 0, unit: "mA", min: -6000, max: 6000}
+      - {name: arm_r_wrist_pitch_temp,          start_byte: 2, length: 1, signed: false, scale: 1, offset: 0, unit: "C",  min: 0,     max: 95}
+
+  - id: 0x14A
+    name: ARM_R_WRIST_YAW_STATE
+    rate_hz: 50
+    group: arm_r_wrist_yaw
+    signals:
+      - {name: arm_r_wrist_yaw_pos,    start_byte: 0, length: 2, signed: true,  scale: 0.01, offset: 0, unit: "deg",   min: -90,  max: 90}
+      - {name: arm_r_wrist_yaw_vel,    start_byte: 2, length: 2, signed: true,  scale: 0.1,  offset: 0, unit: "deg/s", min: -200, max: 200}
+      - {name: arm_r_wrist_yaw_torque, start_byte: 4, length: 2, signed: true,  scale: 0.01, offset: 0, unit: "Nm",    min: -8,   max: 8}
+
+  - id: 0x14B
+    name: ARM_R_WRIST_YAW_MOTOR
+    rate_hz: 50
+    group: arm_r_wrist_yaw
+    signals:
+      - {name: arm_r_wrist_yaw_motor_current, start_byte: 0, length: 2, signed: true,  scale: 1, offset: 0, unit: "mA", min: -5000, max: 5000}
+      - {name: arm_r_wrist_yaw_temp,          start_byte: 2, length: 1, signed: false, scale: 1, offset: 0, unit: "C",  min: 0,     max: 95}
+
+  - id: 0x150
+    name: HEAD_PAN
+    rate_hz: 30
+    group: head_pan
+    signals:
+      - {name: head_pan_pos,    start_byte: 0, length: 2, signed: true,  scale: 0.01, offset: 0, unit: "deg",   min: -90, max: 90}
+      - {name: head_pan_vel,    start_byte: 2, length: 2, signed: true,  scale: 0.1,  offset: 0, unit: "deg/s", min: -120, max: 120}
+      - {name: head_pan_torque, start_byte: 4, length: 2, signed: true,  scale: 0.01, offset: 0, unit: "Nm",    min: -5,   max: 5}
+      - {name: head_pan_temp,   start_byte: 6, length: 1, signed: false, scale: 1,    offset: 0, unit: "C",     min: 0,    max: 90}
+
+  - id: 0x151
+    name: HEAD_TILT
+    rate_hz: 30
+    group: head_tilt
+    signals:
+      - {name: head_tilt_pos,    start_byte: 0, length: 2, signed: true,  scale: 0.01, offset: 0, unit: "deg",   min: -45, max: 45}
+      - {name: head_tilt_vel,    start_byte: 2, length: 2, signed: true,  scale: 0.1,  offset: 0, unit: "deg/s", min: -90, max: 90}
+      - {name: head_tilt_torque, start_byte: 4, length: 2, signed: true,  scale: 0.01, offset: 0, unit: "Nm",    min: -5,  max: 5}
+      - {name: head_tilt_temp,   start_byte: 6, length: 1, signed: false, scale: 1,    offset: 0, unit: "C",     min: 0,   max: 90}
+
+  - id: 0x160
+    name: BATTERY_BMS
+    rate_hz: 10
+    group: battery
+    signals:
+      - {name: pack_voltage, start_byte: 0, length: 2, signed: false, scale: 1, offset: 0, unit: "mV", min: 0,      max: 60000}
+      - {name: pack_current, start_byte: 2, length: 2, signed: true,  scale: 1, offset: 0, unit: "mA", min: -50000, max: 50000}
+      - {name: soc,          start_byte: 4, length: 1, signed: false, scale: 1, offset: 0, unit: "%",  min: 0,      max: 100}
+      - {name: bms_temp,     start_byte: 5, length: 1, signed: false, scale: 1, offset: 0, unit: "C",  min: 0,      max: 100}
+
+  - id: 0x170
+    name: IMU_TORSO
+    rate_hz: 100
+    group: imu
+    signals:
+      - {name: accel_x, start_byte: 0, length: 2, signed: true, scale: 1, offset: 0, unit: "mg",      min: -4000,  max: 4000}
+      - {name: accel_y, start_byte: 2, length: 2, signed: true, scale: 1, offset: 0, unit: "mg",      min: -4000,  max: 4000}
+      - {name: gyro_z,  start_byte: 4, length: 2, signed: true, scale: 1, offset: 0, unit: "mdeg/s",  min: -25000, max: 25000}
+
+  - id: 0x180
+    name: CMD_STATE
+    rate_hz: 10
+    group: cmd
+    signals:
+      - {name: cmd_linear_vel,  start_byte: 0, length: 2, signed: true,  scale: 1, offset: 0, unit: "mm/s",   min: -1000, max: 1000}
+      - {name: cmd_angular_vel, start_byte: 2, length: 2, signed: true,  scale: 1, offset: 0, unit: "mdeg/s", min: -9000, max: 9000}
+      - {name: cmd_mode,        start_byte: 4, length: 1, signed: false, scale: 1, offset: 0, unit: "enum",   min: 0,     max: 7}
+
+  - id: 0x1FF
+    name: SAFETY_STATUS
+    rate_hz: 10
+    group: safety
+    signals:
+      - {name: estop_active,       start_byte: 0, length: 1, signed: false, scale: 1, offset: 0, unit: "bool", min: 0, max: 1}
+      - {name: safety_fault_code,  start_byte: 1, length: 1, signed: false, scale: 1, offset: 0, unit: "enum", min: 0, max: 255}
+
+# Pairs used by the feature pipeline to build "desync"/residual features.
+signal_pairs:
+  - [base_left_rpm, base_right_rpm]
+  - [arm_l_shoulder_pitch_pos, arm_r_shoulder_pitch_pos]
+  - [arm_l_elbow_pos, arm_r_elbow_pos]
+  - [arm_l_wrist_pitch_pos, arm_r_wrist_pitch_pos]
+
+# Hard safety limits used by the Safety Supervisor (independent of the ML model).
+safety_limits:
+  motor_overcurrent_mA: 18000        # base_left/right_current, abs value
+  joint_motor_overcurrent_mA: 9000   # arm_*_motor_current, abs value
+  pack_overcurrent_mA: 45000         # abs value
+  motor_overtemp_C: 100              # base_left/right_temp
+  joint_overtemp_C: 100              # any *_temp on torso/arm/head
+  battery_overtemp_C: 80             # bms_temp
+  heartbeat_stale_s: 2.0             # heartbeat_age threshold
+  heartbeat_repeat_window_s: 300     # 5 minutes
+  heartbeat_repeat_count: 3

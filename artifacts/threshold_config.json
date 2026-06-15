@@ -1,0 +1,62 @@
+{
+  "schema_version": "1.0.0",
+  "thresholds_by_mode": {
+    "0": {
+      "warning": 0.31313979089260097,
+      "critical": 0.3225908810496332,
+      "n_samples": 88
+    },
+    "1": {
+      "warning": 1.9166157484054565,
+      "critical": 2.2085329475402853,
+      "n_samples": 553
+    },
+    "2": {
+      "warning": 0.19704030513763407,
+      "critical": 2.3134477109909173,
+      "n_samples": 632
+    },
+    "3": {
+      "warning": 0.2683493119478224,
+      "critical": 1.1890021791458136,
+      "n_samples": 547
+    },
+    "4": {
+      "warning": 3.551571407318115,
+      "critical": 3.854582677841201,
+      "n_samples": 357
+    },
+    "5": {
+      "warning": 0.16195658534765237,
+      "critical": 0.18544180169701607,
+      "n_samples": 399
+    },
+    "6": {
+      "warning": 2.659305989742279,
+      "critical": 3.6419501781463763,
+      "n_samples": 0
+    },
+    "7": {
+      "warning": 2.659305989742279,
+      "critical": 3.6419501781463763,
+      "n_samples": 0
+    }
+  },
+  "global": {
+    "warning": 2.659305989742279,
+    "critical": 3.6419501781463763
+  },
+  "persistence": {
+    "ewma_alpha": 0.3,
+    "warning_k_of_n": [
+      3,
+      5
+    ],
+    "critical_k_of_n": [
+      2,
+      3
+    ],
+    "hysteresis_ratio": 0.8,
+    "mode_transition_grace_s": 1.5
+  }
+}
